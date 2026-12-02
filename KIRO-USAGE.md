@@ -49,16 +49,19 @@ market math instead of one shared package.
 
 ## Sign-in status
 
-Kiro CLI is installed and the device-flow login is armed
-(`kiro-cli login --use-device-flow`): open
-https://view.awsapps.com/start/#/device and confirm the code shown by
-the CLI (latest code issued at build time: `BRXB-KNDG`; codes expire,
-re-run the command for a fresh one), then sign in with Google. Once signed in, a
-real Kiro session will be run against the spec (e.g. `kiro-cli chat
---no-interactive --trust-all-tools` to implement/verify a spec task) and
-its log attached here. The `.kiro/` artifacts in this repo are the real
-Kiro-format files the CLI/IDE reads; the spec, steering, hooks and agent
-above were authored in that format as part of the build.
+Kiro CLI is installed and signed in via device flow (Google account
+gendengs168@gmail.com, completed 2 Dec 2026 ~12:08 WITA). A real Kiro
+session has run against the spec: `kiro-cli chat --no-interactive
+--trust-workspace --trust-all-tools --effort low` reviewed
+`packages/foundation` vs `requirements.md` — full findings in
+`KIRO-SESSION-1.md`. The session found a real spec gap (Req 1.3: live
+price/market cap were always 0, symbol guessed from the description)
+and it was fixed in `packages/foundation/src/feed.ts` (enrichment via
+the DexScreener token-pairs endpoint, verified live: real symbol,
+price and market cap returned; typecheck + `npm run verify` still
+green). The `.kiro/` artifacts in this repo are the real Kiro-format
+files the CLI/IDE reads; the spec, steering, hooks and agent above were
+authored in that format as part of the build.
 
 ## Kiro powers / PBT
 

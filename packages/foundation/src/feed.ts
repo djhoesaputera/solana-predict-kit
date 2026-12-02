@@ -16,8 +16,67 @@ interface DexProfile {
   description?: string;
 }
 
+interface DexPair {
+  chainId?: string;
+  dexId?: string;
+  pairAddress?: string;
+  baseToken?: { symbol?: string; name?: string };
+  priceUsd?: string;
+  marketCap?: number;
+}
+
+interface DexTokensResponse {
+  pairs?: DexPair[];
+}
+
 /**
- * Fetch the latest token profiles and keep Solana ones.
+ * Enrich one launch with real price / market cap / symbol from the
+ * DexScreener token-pairs endpoint. The token-profiles endpoint used for
+ * discovery carries none of these, so without this call every live launch
+ * would show price 0 and market cap 0 with a guessed symbol (found by a
+ * Kiro review session, KIRO-SESSION-1.md). Failures fall back to the
+ * discovered values so one bad token never breaks the whole feed.
+ */
+async function enrichLaunch(
+  p: DexProfile,
+  fallbackSymbol: string,
+  launchedAt: number,
+): Promise<Launch> {
+  const fallback: Launch = {
+    mint: p.tokenAddress as string,
+    symbol: fallbackSymbol,
+    name: p.description ?? 'Unknown token',
+    launchedAt,
+    marketCapUsd: 0,
+    priceUsd: 0,
+    dexId: 'pumpfun',
+    pairAddress: '',
+    url: `https://dexscreener.com/solana/${p.tokenAddress}`,
+    source: 'live' as const,
+  };
+  try {
+    const res = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${p.tokenAddress}`);
+    if (!res.ok) return fallback;
+    const data: DexTokensResponse = await res.json();
+    const pair = (data.pairs ?? []).find((x) => x.chainId === 'solana') ?? data.pairs?.[0];
+    if (!pair) return fallback;
+    return {
+      ...fallback,
+      symbol: (pair.baseToken?.symbol ?? fallbackSymbol).toUpperCase().slice(0, 12),
+      name: pair.baseToken?.name ?? fallback.name,
+      marketCapUsd: pair.marketCap ?? 0,
+      priceUsd: Number(pair.priceUsd ?? 0) || 0,
+      dexId: pair.dexId ?? fallback.dexId,
+      pairAddress: pair.pairAddress ?? '',
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Fetch the latest token profiles and keep Solana ones, then enrich each
+ * with live price / market cap / symbol from the token-pairs endpoint.
  * Returns { launches, live } — live=false when the fetch failed so the
  * caller can fall back to the demo feed.
  */
@@ -27,21 +86,12 @@ export async function fetchLiveLaunches(limit = 12): Promise<{ launches: Launch[
     if (!res.ok) return { launches: [], live: false };
     const profiles: DexProfile[] = await res.json();
     const now = Date.now();
-    const launches: Launch[] = profiles
-      .filter((p) => p.chainId === 'solana' && p.tokenAddress)
-      .slice(0, limit)
-      .map((p, i) => ({
-        mint: p.tokenAddress as string,
-        symbol: (p.description ?? 'TOKEN').split(' ')[0].toUpperCase().slice(0, 8) || 'TOKEN',
-        name: p.description ?? 'Unknown token',
-        launchedAt: now - i * 47 * 60 * 1000,
-        marketCapUsd: 0,
-        priceUsd: 0,
-        dexId: 'pumpfun',
-        pairAddress: '',
-        url: `https://dexscreener.com/solana/${p.tokenAddress}`,
-        source: 'live' as const,
-      }));
+    const solana = profiles.filter((p) => p.chainId === 'solana' && p.tokenAddress).slice(0, limit);
+    const launches: Launch[] = await Promise.all(
+      solana.map((p, i) =>
+        enrichLaunch(p, (p.description ?? 'TOKEN').split(' ')[0].toUpperCase().slice(0, 8) || 'TOKEN', now - i * 47 * 60 * 1000),
+      ),
+    );
     return { launches, live: launches.length > 0 };
   } catch {
     return { launches: [], live: false };
