@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.DS_Store
+*.local
+# NOTE: .kiro/ is intentionally NOT ignored — Kiroween rules require it
+# at the repo root to show specs, hooks and steering.
